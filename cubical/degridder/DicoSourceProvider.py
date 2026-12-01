@@ -5,11 +5,39 @@ try:
 except ImportError:
     raise ImportError("Cannot import DDFacet")
 
-from regions import DS9Parser
+import re
 import numpy as np
 from .geometry import BoundingConvexHull, BoundingBox, BoundingBoxFactory
 from cubical.tools import logger, ModColor
 log = logger.getLogger("DDFacetSim")
+
+
+def read_ds9_polygons(fn):
+    """Reads the polygons of a DS9 region file in image or physical (pixel)
+    coordinates, such as those written by CatDagger. Returns a list of (N, 2)
+    arrays of 0-based (x, y) vertices, as regions.DS9Parser did.
+
+    regions.DS9Parser was removed in regions 0.5, and its replacement rejects
+    the "physical" frame and the "wcs" global key that CatDagger writes, so the
+    few lines needed are parsed here."""
+    polygons = []
+    frame = None
+    with open(fn) as f:
+        for line in f:
+            line = line.split("#", 1)[0]
+            for part in (p.strip() for p in line.split(";")):
+                shape = re.match(r"(?i)polygon\s*\(([^)]*)\)", part)
+                if shape:
+                    if frame not in ("image", "physical"):
+                        raise ValueError("{0:s}: polygons must be in image or physical coordinates, "
+                                         "not {1}".format(fn, frame))
+                    values = [float(v) - 1 for v in re.split(r"[\s,]+", shape.group(1).strip())]
+                    if len(values) < 6 or len(values) % 2:
+                        raise ValueError("{0:s}: invalid polygon {1:s}".format(fn, part))
+                    polygons.append(np.array(values).reshape(-1, 2))
+                elif re.fullmatch(r"(?i)[a-z0-9]+", part):
+                    frame = part.lower()
+    return polygons
 
 class DicoSourceProvider(object):
     __cached_model_machines = {}
@@ -105,14 +133,12 @@ class DicoSourceProvider(object):
         """
         clusters = []
         if fn is not None: # dde case
-            with open(fn) as f:
-                parser = DS9Parser(f.read())
-                for regi, reg in enumerate(parser.shapes):
-                    coords = list(map(int, [c.value for c in reg.coord]))
-                    assert len(coords) % 2 == 0, "Number of region coords must be multiple of 2-tuple"
-                    coords = np.array(coords).reshape([len(coords) // 2, 2])
-                    clusters.append(BoundingConvexHull(coords,
-                                                       name="DDE_REG{0:d}".format(regi + 1)))
+            polygons = read_ds9_polygons(fn)
+            if not polygons:
+                raise ValueError("No polygon regions could be read from {0:s}".format(fn))
+            for regi, poly in enumerate(polygons):
+                clusters.append(BoundingConvexHull(poly.astype(int),
+                                                   name="DDE_REG{0:d}".format(regi + 1)))
         else: # die case
             clusters = [BoundingBox(0,
                                     self.__nx - 1,
