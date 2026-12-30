@@ -12,6 +12,11 @@ dedicated to simulation/IO. Practially, the means that there is always one fewer
 compute than is specified. This becomes important when tiling the problem, as ideally the number of 
 chunks per tile will be divisible by the number of processes minus one.
 
+Each process can also use several threads, specified by --dist-nthread. This needs the TBB library,
+which is installed with CubiCal on 64-bit Intel and AMD Linux systems. Without it, CubiCal prints "Cannot use 
+TBB threading" and uses one thread per process, whatever the value of --dist-nthread. On other systems, install 
+TBB (libtbb.so.12, version 2021.6 or newer) with the package manager of the system.
+
 The second, and probably most crucial, step in making CubiCal as fast as possible is in the 
 selection of time and frequency chunk sizes. If these chunks are too large, it will lead to a 
 massive increase in cache-misses on the CPU. This will degrade performance quite substantially.

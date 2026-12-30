@@ -58,7 +58,9 @@ else:
                     'astro-tigger-lsm',
                     'six',
                     'astropy>=3.0',
-                    'psutil'
+                    'psutil',
+                    # without this the solvers only use one thread per worker, see cubical/workers.py
+                    'tbb >= 2021.6; sys_platform == "linux" and platform_machine == "x86_64"'
                     ]
 
 setup(name='cubical',

@@ -1,6 +1,6 @@
 from __future__ import print_function
 from builtins import range
-import multiprocessing, os, sys, traceback
+import ctypes, multiprocessing, os, site, sys, sysconfig, traceback
 import concurrent.futures as cf
 import re
 import numba
@@ -20,6 +20,21 @@ global num_workers
 num_workers = 0
 global num_threads
 num_threads = 0
+
+def _load_tbb():
+    """
+    Internal helper -- loads the TBB library that "pip install tbb" puts in the lib directory of the Python environment.
+    The dynamic linker doesn't search there, so Numba can't find it by itself. Once it is loaded, Numba uses it.
+    Does nothing if there is no such library. Numba then looks for TBB in the system directories.
+    """
+    for prefix in sysconfig.get_path("data"), site.getuserbase():
+        libtbb = os.path.join(prefix, "lib", "libtbb.so.12")
+        if os.path.exists(libtbb):
+            try:
+                ctypes.CDLL(libtbb, mode=ctypes.RTLD_GLOBAL)
+                return
+            except OSError as exc:
+                print("Could not load {}: {}".format(libtbb, exc), file=log(0, "red"))
 
 def _setup_workers_and_threads(force_serial, ncpu, nworkers, nthreads, montblanc_threads, max_workers):
     """
@@ -116,6 +131,7 @@ def setup_parallelism(ncpu, nworker, nthread, force_serial, affinity, io_affinit
     global num_workers
     global num_threads
     def set_numba_threading(nthread):
+        _load_tbb()
         try:
             numba.config.THREADING_LAYER = "safe"
             @numba.njit(parallel=True)
